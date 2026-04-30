@@ -17,11 +17,20 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
-# 2. Python + deps. The 'gpu' extra pulls vllm + bitsandbytes + flash-attn.
+# 2. Python + deps. The 'gpu' extra pulls vllm + bitsandbytes.
 echo "[setup] uv sync (with gpu extras)"
 uv sync --extra gpu
 
-# 3. HF login from env so the script does not block on a prompt.
+# 3. Optional: flash-attn for ~20% faster training forward. Source build
+#    needs torch already in env, hence --no-build-isolation. Skip on failure;
+#    transformers falls back to PyTorch SDPA which is fast enough on H100.
+if [[ "${INSTALL_FLASH_ATTN:-0}" == "1" ]]; then
+  echo "[setup] installing flash-attn (this can take ~10-30 min from source)"
+  uv pip install --no-build-isolation flash-attn || \
+    echo "[setup] flash-attn install failed; continuing without it"
+fi
+
+# 4. HF login from env so the script does not block on a prompt.
 if [[ -n "${HF_TOKEN:-}" ]]; then
   echo "[setup] hf login"
   uv run huggingface-cli login --token "$HF_TOKEN" --add-to-git-credential || true
@@ -29,18 +38,18 @@ else
   echo "[setup] WARNING: HF_TOKEN not set; private/gated downloads will fail"
 fi
 
-# 4. wandb login (optional)
+# 5. wandb login (optional)
 if [[ -n "${WANDB_API_KEY:-}" ]]; then
   echo "[setup] wandb login"
   uv run wandb login --relogin "$WANDB_API_KEY" || true
 fi
 
-# 5. Pre-download the base model so training start is not interrupted by
+# 6. Pre-download the base model so training start is not interrupted by
 #    network throughput issues mid-rollout.
 echo "[setup] prefetching Qwen/Qwen3.5-4B-Base"
 uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3.5-4B-Base')"
 
-# 6. GPU sanity print
+# 7. GPU sanity print
 uv run python - <<'PY'
 import torch
 print("[setup] torch", torch.__version__, "cuda", torch.version.cuda)

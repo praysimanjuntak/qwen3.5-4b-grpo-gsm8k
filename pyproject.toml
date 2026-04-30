@@ -21,7 +21,12 @@ dependencies = [
 gpu = [
     "vllm>=0.6.6",
     "bitsandbytes>=0.44",
-    "flash-attn>=2.7; sys_platform == 'linux'",
+]
+# Optional speedup. flash-attn's source build needs torch already present, so
+# install it separately AFTER `uv sync --extra gpu` succeeds:
+#   uv pip install --no-build-isolation flash-attn
+flash = [
+    "flash-attn>=2.7",
 ]
 dev = [
     "pytest>=8.0",
@@ -29,7 +34,10 @@ dev = [
 
 [tool.uv]
 # torch wheels for CUDA on Linux; macOS gets CPU/MPS torch.
-# We do not pin index here so `uv sync` works on Mac dev box too.
+no-build-isolation-package = ["flash-attn"]
+
+[tool.uv.extra-build-dependencies]
+flash-attn = [{ requirement = "torch", match-runtime = true }, "setuptools", "wheel", "packaging", "ninja"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
