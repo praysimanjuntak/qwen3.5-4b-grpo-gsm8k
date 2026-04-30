@@ -18,6 +18,12 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 # 2. Python + deps. The 'gpu' extra pulls vllm + bitsandbytes.
+#    Nuke any pre-existing venv so we resolve torch from the cu124 index
+#    cleanly (default PyPI torch ships +cu130 which needs a CUDA 13 driver).
+if [[ -d .venv ]]; then
+  echo "[setup] removing existing .venv to force fresh resolve"
+  rm -rf .venv
+fi
 echo "[setup] uv sync (with gpu extras)"
 uv sync --extra gpu
 
