@@ -13,6 +13,9 @@ cd "$(dirname "$0")/.."
 # uv is installed in ~/.local/bin by setup_runpod.sh; ensure it's on PATH.
 export PATH="$HOME/.local/bin:$PATH"
 
+# Ensure GPU extras are installed (vllm etc). No-op if already in sync.
+uv sync --extra gpu
+
 MODEL=${MODEL:-Qwen/Qwen3.5-4B-Base}
 OUTPUT_DIR=${OUTPUT_DIR:-out/qwen3p5-4b-grpo-gsm8k}
 NUM_GENERATIONS=${NUM_GENERATIONS:-8}
