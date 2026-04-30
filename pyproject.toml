@@ -5,12 +5,13 @@ description = "GRPO reasoning fine-tune of Qwen3.5-4B-Base on GSM8K with verifia
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    # Pin to a CUDA 12.x wheel; default PyPI torch on Linux now ships +cu130 which
-    # requires a CUDA 13 host driver. RunPod's PyTorch 2.4 template has driver 12.x.
-    "torch>=2.5,<2.10",
-    # transformers 5.x removed `all_special_tokens_extended` which current
-    # vLLM still calls during tokenizer init. Cap to 4.x until vLLM catches up.
-    "transformers>=4.46,<5.0",
+    # vLLM 0.19+ requires torch 2.10/2.11. Pin away from the +cu130 build (which
+    # needs a CUDA 13 host driver); we route through the cu128 wheel index below
+    # so torch matches RunPod's CUDA 12.8 host driver.
+    "torch>=2.10,<2.12",
+    # Qwen3.5 model_type was only added in transformers 5.x. vLLM 0.19.1 is the
+    # first release pinned to transformers >=5.x.
+    "transformers>=5.3,<6.0",
     "trl>=0.22",
     "peft>=0.13",
     "accelerate>=1.1",
@@ -23,7 +24,9 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = [
-    "vllm>=0.6.6",
+    # vLLM 0.19.1 is the first release that supports transformers 5.x (and
+    # therefore Qwen3.5 architectures).
+    "vllm>=0.19.1",
     "bitsandbytes>=0.44",
 ]
 # Optional speedup. flash-attn's source build needs torch already present, so
@@ -37,18 +40,18 @@ dev = [
 ]
 
 [tool.uv]
-# Linux gets torch from PyTorch's cu124 wheel index (works on host CUDA driver
-# 12.4–12.x). macOS falls back to default PyPI (CPU/MPS torch).
+# Linux gets torch from PyTorch's cu128 wheel index (matches RunPod's host
+# CUDA driver 12.8). macOS falls back to default PyPI (CPU/MPS torch).
 no-build-isolation-package = ["flash-attn"]
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux'" }]
-torchaudio = [{ index = "pytorch-cu124", marker = "sys_platform == 'linux'" }]
+torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
+torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
 
 [[tool.uv.index]]
-name = "pytorch-cu124"
-url = "https://download.pytorch.org/whl/cu124"
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.uv.extra-build-dependencies]
