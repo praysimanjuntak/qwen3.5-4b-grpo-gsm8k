@@ -1,0 +1,36 @@
+[project]
+name = "reasoning-rl"
+version = "0.1.0"
+description = "GRPO reasoning fine-tune of Qwen3.5-4B-Base on GSM8K with verifiable rewards."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "torch>=2.5",
+    "transformers>=4.46",
+    "trl>=0.22",
+    "peft>=0.13",
+    "accelerate>=1.1",
+    "datasets>=3.0",
+    "wandb>=0.18",
+    "math-verify>=0.5",
+    "huggingface-hub>=0.26",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "vllm>=0.6.6",
+    "bitsandbytes>=0.44",
+    "flash-attn>=2.7; sys_platform == 'linux'",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+# torch wheels for CUDA on Linux; macOS gets CPU/MPS torch.
+# We do not pin index here so `uv sync` works on Mac dev box too.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

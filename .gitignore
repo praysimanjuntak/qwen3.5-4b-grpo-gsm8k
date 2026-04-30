@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# uv
+uv.lock
+
+# secrets
+.env
+.env.local
+
+# training artifacts
+out/
+outputs/
+checkpoints/
+wandb/
+*.log
+
+# eval artifacts (keep small JSON results, ignore large rollouts dumps if huge)
+results/*.tmp.jsonl
+
+# HF cache (RunPod usually mounts this externally)
+.cache/
