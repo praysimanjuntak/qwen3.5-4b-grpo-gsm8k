@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # One-shot bootstrap for a fresh RunPod GPU pod.
-# Tested on the "PyTorch 2.5 / CUDA 12.4 / Ubuntu 22.04" template.
+#
+# REQUIRED template: "PyTorch 2.8.0" (or any image with NVIDIA driver 580+ /
+# CUDA 13 capable). Older templates ship driver 12.8 which cannot run the
+# cu130 wheels that current vllm/torch publish on PyPI.
 #
 #   bash scripts/setup_runpod.sh
 #

@@ -5,9 +5,9 @@ description = "GRPO reasoning fine-tune of Qwen3.5-4B-Base on GSM8K with verifia
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    # vLLM 0.19+ requires torch 2.10/2.11. Pin away from the +cu130 build (which
-    # needs a CUDA 13 host driver); we route through the cu128 wheel index below
-    # so torch matches RunPod's CUDA 12.8 host driver.
+    # vLLM 0.19+ requires torch 2.10/2.11. Default PyPI wheel for torch/vllm
+    # links to libcudart.so.13 (CUDA 13). Use a RunPod template with a CUDA 13
+    # capable driver (NVIDIA 580+ series), e.g. the "PyTorch 2.8.0" template.
     "torch>=2.10,<2.12",
     # Qwen3.5 model_type was only added in transformers 5.x. vLLM 0.19.1 is the
     # first release pinned to transformers >=5.x.
@@ -40,19 +40,10 @@ dev = [
 ]
 
 [tool.uv]
-# Linux gets torch from PyTorch's cu128 wheel index (matches RunPod's host
-# CUDA driver 12.8). macOS falls back to default PyPI (CPU/MPS torch).
+# Default PyPI wheels for torch/vllm are built against CUDA 13. Pod must be
+# deployed on a host with a CUDA-13-capable driver (NVIDIA 580+ series); the
+# RunPod "PyTorch 2.8.0" template lands on such hosts.
 no-build-isolation-package = ["flash-attn"]
-
-[tool.uv.sources]
-torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
-torchaudio = [{ index = "pytorch-cu128", marker = "sys_platform == 'linux'" }]
-
-[[tool.uv.index]]
-name = "pytorch-cu128"
-url = "https://download.pytorch.org/whl/cu128"
-explicit = true
 
 [tool.uv.extra-build-dependencies]
 flash-attn = [{ requirement = "torch", match-runtime = true }, "setuptools", "wheel", "packaging", "ninja"]
