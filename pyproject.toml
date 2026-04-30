@@ -8,7 +8,9 @@ dependencies = [
     # Pin to a CUDA 12.x wheel; default PyPI torch on Linux now ships +cu130 which
     # requires a CUDA 13 host driver. RunPod's PyTorch 2.4 template has driver 12.x.
     "torch>=2.5,<2.10",
-    "transformers>=4.46",
+    # transformers 5.x removed `all_special_tokens_extended` which current
+    # vLLM still calls during tokenizer init. Cap to 4.x until vLLM catches up.
+    "transformers>=4.46,<5.0",
     "trl>=0.22",
     "peft>=0.13",
     "accelerate>=1.1",
