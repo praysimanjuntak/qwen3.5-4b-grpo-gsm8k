@@ -1,0 +1,9 @@
+{
+  "model": "Qwen/Qwen3.5-4B-Base",
+  "adapter": null,
+  "eval_dataset": "math500",
+  "n": 500,
+  "pass@1": 0.622,
+  "max_new_tokens": 1024,
+  "temperature": 0.0
+}

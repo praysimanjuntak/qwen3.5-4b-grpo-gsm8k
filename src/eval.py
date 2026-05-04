@@ -27,6 +27,8 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True, help="Base model HF id or path.")
     p.add_argument("--adapter", default=None, help="Optional LoRA adapter dir.")
+    p.add_argument("--max_lora_rank", type=int, default=32,
+                   help="Must be >= the LoRA rank used during training.")
     p.add_argument("--eval_dataset", choices=["gsm8k", "math500"], default="gsm8k")
     p.add_argument("--max_samples", type=int, default=None)
     p.add_argument("--max_new_tokens", type=int, default=1024)
@@ -43,52 +45,34 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def maybe_merge_adapter(base_model: str, adapter_dir: str) -> str:
-    """Merge a LoRA adapter into the base, save to a temp dir, return path."""
-    import torch
-    from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    out_dir = Path(adapter_dir).resolve().parent / (Path(adapter_dir).name + "-merged")
-    if out_dir.exists() and any(out_dir.iterdir()):
-        print(f"[eval] reusing merged model at {out_dir}")
-        return str(out_dir)
-
-    print(f"[eval] merging adapter into base -> {out_dir}")
-    tok = AutoTokenizer.from_pretrained(base_model, trust_remote_code=True)
-    model = AutoModelForCausalLM.from_pretrained(
-        base_model, torch_dtype=torch.bfloat16, trust_remote_code=True
-    )
-    model = PeftModel.from_pretrained(model, adapter_dir)
-    model = model.merge_and_unload()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(out_dir, safe_serialization=True)
-    tok.save_pretrained(out_dir)
-    return str(out_dir)
-
-
 def main() -> None:
     args = parse_args()
 
     # Late import: vLLM has heavy CUDA-only deps and we don't want to require it on the dev box.
     from vllm import LLM, SamplingParams
-
-    model_path = (
-        maybe_merge_adapter(args.model, args.adapter) if args.adapter else args.model
-    )
+    from vllm.lora.request import LoRARequest
 
     ds = load_eval_dataset(args.eval_dataset, max_samples=args.max_samples)
     prompts = [row["prompt"] for row in ds]
     answers = [row["answer"] for row in ds]
     tasks = [row["task"] for row in ds]
-    print(f"[eval] dataset={args.eval_dataset} n={len(prompts)} model={model_path}")
+    print(
+        f"[eval] dataset={args.eval_dataset} n={len(prompts)} model={args.model}"
+        + (f" + adapter={args.adapter}" if args.adapter else "")
+    )
 
+    # Always load the base model in vLLM and attach the LoRA at request time.
+    # We don't pre-merge because peft.save_pretrained() emits the inner
+    # text-only config and vLLM's qwen3_5 implementation only accepts the
+    # multi-modal wrapping config of the original base.
     llm = LLM(
-        model=model_path,
+        model=args.model,
         tensor_parallel_size=args.tensor_parallel_size,
         gpu_memory_utilization=args.gpu_memory_utilization,
         trust_remote_code=True,
         dtype="bfloat16",
+        enable_lora=bool(args.adapter),
+        max_lora_rank=args.max_lora_rank if args.adapter else 16,
     )
     sampling = SamplingParams(
         temperature=args.temperature,
@@ -97,7 +81,10 @@ def main() -> None:
         n=1,
     )
 
-    outputs = llm.generate(prompts, sampling)
+    lora_request = (
+        LoRARequest("grpo", 1, args.adapter) if args.adapter else None
+    )
+    outputs = llm.generate(prompts, sampling, lora_request=lora_request)
     completions = [o.outputs[0].text for o in outputs]
     rewards = correctness_reward(completions=completions, answer=answers, task=tasks)
     pass_at_1 = sum(rewards) / len(rewards) if rewards else 0.0
@@ -110,6 +97,7 @@ def main() -> None:
         "pass@1": pass_at_1,
         "max_new_tokens": args.max_new_tokens,
         "temperature": args.temperature,
+        "model_path": args.model,
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     with open(args.output, "w") as f:

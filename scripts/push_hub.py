@@ -68,7 +68,7 @@ tok = AutoTokenizer.from_pretrained("{base_model}")
 - Hardware: single A100 80GB / H100, vLLM colocate rollouts
 - Reward signal: numeric correctness + light format reward
 
-Code: <https://github.com/{repo_id}>  (replace with actual repo URL)
+Code: <{code_url}>
 """
 
 
@@ -80,6 +80,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lora_r", type=int, default=32)
     p.add_argument("--results_dir", default="results")
     p.add_argument("--private", action="store_true")
+    p.add_argument(
+        "--code_url",
+        default="https://github.com/praysimanjuntak/qwen3.5-4b-grpo-gsm8k",
+        help="Source code link rendered in the model card.",
+    )
     return p.parse_args()
 
 
@@ -113,17 +118,26 @@ def main() -> None:
         grpo_gsm8k=grpo_gsm8k,
         base_math500=base_math500,
         grpo_math500=grpo_math500,
+        code_url=args.code_url,
     )
     (adapter / "README.md").write_text(card)
     print(f"[push] wrote {adapter / 'README.md'}")
 
     create_repo(args.repo_id, exist_ok=True, private=args.private)
     api = HfApi()
+    # Skip intermediate checkpoint-* dirs (each ~300MB, 19 of them) and the
+    # completions parquet dump (training-time rollouts, not useful to consumers).
     api.upload_folder(
         folder_path=str(adapter),
         repo_id=args.repo_id,
         repo_type="model",
         commit_message="upload GRPO LoRA adapter",
+        ignore_patterns=[
+            "checkpoint-*/**",
+            "completions/**",
+            "logs/**",
+            "training_args.bin",
+        ],
     )
     print(f"[push] pushed to https://huggingface.co/{args.repo_id}")
 

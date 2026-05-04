@@ -7,9 +7,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-
-# uv is installed in ~/.local/bin by setup_runpod.sh; ensure it's on PATH.
-export PATH="$HOME/.local/bin:$PATH"
+# shellcheck disable=SC1091
+source scripts/env.sh
 
 # Ensure GPU extras are installed (vllm etc). No-op if already in sync.
 uv sync --extra gpu

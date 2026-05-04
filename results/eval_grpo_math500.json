@@ -1,0 +1,10 @@
+{
+  "model": "Qwen/Qwen3.5-4B-Base",
+  "adapter": "out/qwen3p5-4b-grpo-gsm8k",
+  "eval_dataset": "math500",
+  "n": 500,
+  "pass@1": 0.616,
+  "max_new_tokens": 1024,
+  "temperature": 0.0,
+  "model_path": "Qwen/Qwen3.5-4B-Base"
+}

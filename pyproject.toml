@@ -5,29 +5,39 @@ description = "GRPO reasoning fine-tune of Qwen3.5-4B-Base on GSM8K with verifia
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    # vLLM 0.19+ requires torch 2.10/2.11. Default PyPI wheel for torch/vllm
-    # links to libcudart.so.13 (CUDA 13). Use a RunPod template with a CUDA 13
-    # capable driver (NVIDIA 580+ series), e.g. the "PyTorch 2.8.0" template.
-    "torch>=2.10,<2.12",
-    # Qwen3.5 model_type was only added in transformers 5.x. vLLM 0.19.1 is the
-    # first release pinned to transformers >=5.x.
-    "transformers>=5.3,<6.0",
-    "trl>=0.22",
-    "peft>=0.13",
-    "accelerate>=1.1",
-    "datasets>=3.0",
-    "wandb>=0.18",
-    "math-verify>=0.5",
-    "huggingface-hub>=0.26",
+    # CUDA pin: RunPod's default H100/A100 image ships NVIDIA driver 570 /
+    # CUDA 12.8. We must use wheels built against cu12, not cu13.
+    #   - torch 2.10.0 is the last torch release vLLM 0.19.x supports and has
+    #     cu128 wheels at the PyTorch index.
+    #   - torchvision 0.25.0 is the matching version (also cu128).
+    #   - vLLM 0.20.0 jumped to manylinux_2_35 + libcudart.so.13; we cannot
+    #     use it on this driver.
+    "torch==2.10.0",
+    "torchvision==0.25.0",
+    # transformers 5.6+ is the lower bound for Qwen3.5 model_type AND the
+    # lowest version vLLM 0.19.1 will accept (it forbids 5.0.*-5.4.* + 5.5.0).
+    "transformers>=5.6,<6.0",
+    # TRL 1.3 is the latest stable; its vLLM extra pins <=0.18.0 but the
+    # core trainer also works with 0.19.1 (the import shim is identical),
+    # just emits a compatibility warning.
+    "trl>=1.3,<2.0",
+    "peft>=0.19",
+    "accelerate>=1.10",
+    "datasets>=4.0",
+    "wandb>=0.26",
+    "math-verify>=0.9",
+    "huggingface-hub>=1.0",
+    "hf-transfer>=0.1.8",
     "tqdm>=4.66",
 ]
 
 [project.optional-dependencies]
 gpu = [
-    # vLLM 0.19.1 is the first release that supports transformers 5.x (and
-    # therefore Qwen3.5 architectures).
-    "vllm>=0.19.1",
-    "bitsandbytes>=0.44",
+    # vLLM 0.19.1 is the last release built against CUDA 12.x AND the first
+    # release that supports transformers 5.6+ (required for Qwen3.5). 0.20+
+    # links libcudart.so.13 which the 570.x driver can't load.
+    "vllm==0.19.1",
+    "bitsandbytes>=0.49",
 ]
 # Optional speedup. flash-attn's source build needs torch already present, so
 # install it separately AFTER `uv sync --extra gpu` succeeds:
@@ -39,10 +49,21 @@ dev = [
     "pytest>=8.0",
 ]
 
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu128" }]
+torchvision = [{ index = "pytorch-cu128" }]
+torchaudio = [{ index = "pytorch-cu128" }]
+
 [tool.uv]
-# Default PyPI wheels for torch/vllm are built against CUDA 13. Pod must be
-# deployed on a host with a CUDA-13-capable driver (NVIDIA 580+ series); the
-# RunPod "PyTorch 2.8.0" template lands on such hosts.
+# torch is resolved from the cu128 PyTorch index (see [tool.uv.sources]) so
+# the wheels link against libcudart.so.12 and run on the default RunPod
+# H100/A100 driver (570.x). flash-attn must skip build isolation because its
+# build needs torch already importable.
 no-build-isolation-package = ["flash-attn"]
 
 [tool.uv.extra-build-dependencies]
@@ -51,3 +72,4 @@ flash-attn = [{ requirement = "torch", match-runtime = true }, "setuptools", "wh
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["."]

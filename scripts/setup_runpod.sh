@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # One-shot bootstrap for a fresh RunPod GPU pod.
 #
-# REQUIRED template: "PyTorch 2.8.0" (or any image with NVIDIA driver 580+ /
-# CUDA 13 capable). Older templates ship driver 12.8 which cannot run the
-# cu130 wheels that current vllm/torch publish on PyPI.
+# Targets RunPod's default H100/A100 image (NVIDIA driver 570.x, CUDA 12.8).
+# We pin torch to the cu128 wheel index in pyproject.toml so the install
+# matches the host driver. The venv, uv cache, and HF cache all live on the
+# /workspace network volume — see scripts/env.sh.
 #
 #   bash scripts/setup_runpod.sh
 #
@@ -12,22 +13,19 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# shellcheck disable=SC1091
+source scripts/env.sh
 
-# 1. uv (no-op if already installed)
+# 1. uv (no-op if already installed). Prefer system uv if present.
 if ! command -v uv >/dev/null 2>&1; then
   echo "[setup] installing uv"
   curl -LsSf https://astral.sh/uv/install.sh | sh
   export PATH="$HOME/.local/bin:$PATH"
 fi
 
-# 2. Python + deps. The 'gpu' extra pulls vllm + bitsandbytes.
-#    Nuke any pre-existing venv so we resolve torch from the cu124 index
-#    cleanly (default PyPI torch ships +cu130 which needs a CUDA 13 driver).
-if [[ -d .venv ]]; then
-  echo "[setup] removing existing .venv to force fresh resolve"
-  rm -rf .venv
-fi
-echo "[setup] uv sync (with gpu extras)"
+# 2. Sync deps into the workspace venv. NOT nuking the existing one — uv will
+#    reuse cached wheels and only patch what changed.
+echo "[setup] uv sync (with gpu extras) -> $UV_PROJECT_ENVIRONMENT"
 uv sync --extra gpu
 
 # 3. Optional: flash-attn for ~20% faster training forward. Source build
@@ -35,7 +33,7 @@ uv sync --extra gpu
 #    transformers falls back to PyTorch SDPA which is fast enough on H100.
 if [[ "${INSTALL_FLASH_ATTN:-0}" == "1" ]]; then
   echo "[setup] installing flash-attn (this can take ~10-30 min from source)"
-  uv pip install --no-build-isolation flash-attn || \
+  uv sync --extra gpu --extra flash || \
     echo "[setup] flash-attn install failed; continuing without it"
 fi
 
@@ -53,9 +51,9 @@ if [[ -n "${WANDB_API_KEY:-}" ]]; then
   uv run wandb login --relogin "$WANDB_API_KEY" || true
 fi
 
-# 6. Pre-download the base model so training start is not interrupted by
-#    network throughput issues mid-rollout.
-echo "[setup] prefetching Qwen/Qwen3.5-4B-Base"
+# 6. Pre-download the base model into HF_HOME so training start is not
+#    interrupted by network throughput issues mid-rollout.
+echo "[setup] prefetching Qwen/Qwen3.5-4B-Base into $HF_HOME"
 uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3.5-4B-Base')"
 
 # 7. GPU sanity print
