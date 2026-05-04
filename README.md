@@ -16,9 +16,7 @@ Greedy decode (`temperature=0`), single sample per problem,
 `Qwen/Qwen3.5-4B-Base`; rollouts at
 `results/eval_base_{gsm8k,math500}.rollouts.jsonl`.
 
-W&B run: _link_  ·  Adapter: _huggingface link_
-
-![reward / KL / completion length curves](results/curves.png)
+![reward / KL / completion length / loss curves](results/curves.png)
 
 ## What's in this repo
 
